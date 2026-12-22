@@ -141,9 +141,13 @@ across projects, and costs some isolation:
   block pulls the credential out from under another job running concurrently.
 - **Memory is shared.** `BUILD_MEM_LIMIT` caps the daemon, so it caps all
   concurrent builds together, not each one.
+- **Disk is shared.** `BUILD_CACHE_MAX` (default `20GB`) caps this daemon's
+  build cache; BuildKit prunes the least recently used layers after a build
+  once the cache passes it. The cap is per stack, so two stacks on one host can
+  hold twice that. It covers build cache only, not images or volumes.
 
 Start with **1 executor**. Raise it only after the jobs that would run
-concurrently have been checked against the four points above.
+concurrently have been checked against the five points above.
 
 ## Troubleshooting
 
@@ -272,6 +276,14 @@ docker volume rm ${STACK_NAME}_docker-lib      # wipe the layer cache
 
 Don't run `docker compose down -v` casually — it takes `docker-lib` with it, and
 every job's next build starts with a cold cache.
+
+Change `BUILD_MEM_LIMIT` or `BUILD_CACHE_MAX` in `.env`, then run
+`docker compose up -d` while no build is running: it recreates dind. Check the
+cache cap took with:
+
+```sh
+docker compose exec dind docker buildx inspect default   # Max Used Space
+```
 
 Rotate the secret by deleting and recreating the node in Jenkins, then updating
 `.env` and running `docker compose up -d`.
