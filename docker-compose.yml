@@ -120,6 +120,22 @@ services:
     restart: unless-stopped
     environment:
       DOCKER_TLS_CERTDIR: /certs
+      BUILD_CACHE_MAX: ${BUILD_CACHE_MAX:-20GB}
+    # Caps the build cache. Without it BuildKit sizes its own limit from the
+    # whole disk (about 75% of it), and every stack on the host does the same,
+    # so in practice nothing is ever pruned. GC runs after builds; no cron.
+    #
+    # Written here from the environment, not mounted as a compose `configs`
+    # entry: compose does not recreate a container when only a config's content
+    # changes, so a new value in .env would silently not apply.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        mkdir -p /etc/docker
+        echo "{\"builder\": {\"gc\": {\"enabled\": true, \"defaultMaxUsedSpace\": \"$$BUILD_CACHE_MAX\"}}}" > /etc/docker/daemon.json
+        exec dockerd-entrypoint.sh "$$@"
+      - dockerd-entrypoint.sh
     volumes:
       # Generated on first boot; the agent mounts the client half :ro.
       - docker-certs-ca:/certs/ca
